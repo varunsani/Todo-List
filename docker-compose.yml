@@ -1,0 +1,64 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15-alpine
+    container_name: todoapp_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: todoapp
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - todoapp_network
+
+  app:
+    build: .
+    container_name: todoapp_backend
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql+asyncpg://postgres:password@postgres:5432/todoapp
+      SECRET_KEY: ${SECRET_KEY:-your-super-secret-key-change-this-in-production}
+      ALGORITHM: HS256
+      ACCESS_TOKEN_EXPIRE_MINUTES: 30
+      REFRESH_TOKEN_EXPIRE_DAYS: 7
+      SMTP_HOST: ${SMTP_HOST}
+      SMTP_PORT: ${SMTP_PORT}
+      SMTP_USER: ${SMTP_USER}
+      SMTP_PASSWORD: ${SMTP_PASSWORD}
+      EMAIL_FROM: ${EMAIL_FROM}
+      EMAIL_FROM_NAME: ${EMAIL_FROM_NAME:-TodoApp}
+      APP_NAME: TodoApp
+      APP_VERSION: 1.0.0
+      DEBUG: ${DEBUG:-True}
+      BACKEND_URL: http://localhost:8000
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
+      MAX_UPLOAD_SIZE: 5242880
+      ALLOWED_EXTENSIONS: .jpg,.jpeg,.png,.pdf,.txt,.doc,.docx
+      UPLOAD_DIR: uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./uploads:/app/uploads
+      - ./app:/app/app  # Mount app directory for hot reload
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload --reload-dir app
+    restart: unless-stopped
+    networks:
+      - todoapp_network
+
+volumes:
+  postgres_data:
+
+networks:
+  todoapp_network:
+    driver: bridge
